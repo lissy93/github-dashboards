@@ -309,8 +309,10 @@
 							href="{repoUrl}/commit/{row.commit.oid}"
 							target="_blank"
 							rel="noreferrer"
-							class="font-mono hover:text-foreground">{row.commit.short}</a
+							class="font-mono hover:text-foreground"
 						>
+							{row.commit.short}
+						</a>
 						<span class="hidden md:inline">{relativeTime(row.commit.date)}</span>
 					</span>
 				</div>

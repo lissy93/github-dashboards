@@ -54,8 +54,10 @@
 									href={record.logUrl}
 									target="_blank"
 									rel="noopener noreferrer"
-									class="hover:underline max-sm:hidden">{status.label}</a
+									class="hover:underline max-sm:hidden"
 								>
+									{status.label}
+								</a>
 							{:else}
 								<span class="max-sm:hidden">{status.label}</span>
 							{/if}

@@ -107,9 +107,9 @@
 			<div class="flex flex-wrap items-center gap-2">
 				<h1 class="flex min-w-0 items-baseline gap-1.5 text-lg font-semibold">
 					<span class="font-normal text-muted-foreground">
-						<a href={paths.user(repo.owner)} class="hover:text-foreground hover:underline"
-							>{repo.owner}</a
-						>/
+						<a href={paths.user(repo.owner)} class="hover:text-foreground hover:underline">
+							{repo.owner}
+						</a>/
 					</span>
 					<a
 						href={repo.url}

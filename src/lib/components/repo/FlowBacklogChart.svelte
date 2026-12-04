@@ -194,8 +194,10 @@
 						x={width - padRight + 6}
 						y={tick.y}
 						dy="0.32em"
-						text-anchor="start">{compactNumber(tick.value)}</text
+						text-anchor="start"
 					>
+						{compactNumber(tick.value)}
+					</text>
 				{/each}
 			{/if}
 
@@ -252,8 +254,10 @@
 					class="fill-muted-foreground text-[0.6rem] tabular-nums"
 					x={tick.x}
 					y={H - 6}
-					text-anchor="middle">{tick.text}</text
+					text-anchor="middle"
 				>
+					{tick.text}
+				</text>
 			{/each}
 		</svg>
 	{/if}
