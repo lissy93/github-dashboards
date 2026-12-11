@@ -269,9 +269,9 @@
 		<div class="mt-auto flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
 			{@render langLabel()}
 			{#each basicStats as stat (stat.icon)}
-				<span class="flex items-center gap-1"
-					><Icon icon={stat.icon} size={13} />{compactNumber(stat.value)}</span
-				>
+				<span class="flex items-center gap-1">
+					<Icon icon={stat.icon} size={13} />{compactNumber(stat.value)}
+				</span>
 			{/each}
 			<Hint text="Last updated {formatDateTime(repo.pushedAt)}" class="ml-auto">
 				Updated {relativeTime(repo.pushedAt)}

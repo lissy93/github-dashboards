@@ -26,9 +26,9 @@
 	<div class="min-w-0 flex-1 space-y-1">
 		<div class="flex flex-wrap items-baseline gap-x-2 text-sm text-muted-foreground">
 			<span class="text-foreground">
-				{#if showActor && event.actor}<a href={paths.user(event.actor)} class="hover:underline"
-						>{event.actor}</a
-					>&nbsp;{/if}{activitySummary(event)}
+				{#if showActor && event.actor}<a href={paths.user(event.actor)} class="hover:underline">
+						{event.actor}
+					</a>&nbsp;{/if}{activitySummary(event)}
 			</span>
 			{#if showRepo}
 				<a
