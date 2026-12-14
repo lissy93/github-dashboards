@@ -7,6 +7,8 @@ const log = createLogger('progressive');
 const MAX_ADVANCES = 100;
 // Each advance walks several GitHub pages server-side, so give it a longer window
 const ADVANCE_TIMEOUT_MS = 60000;
+// Repeats in a row before calling the crawl stalled, a flaky GitHub page can sink a round or two
+const MAX_STALLS = 3;
 
 type MaybeResult<T> = Promise<LoadResult<T>> | LoadResult<T>;
 
@@ -56,8 +58,9 @@ export function progressiveResult<T>(options: Options<T>) {
 				return;
 			}
 			try {
-				// A repeated payload means the crawl stalled upstream, stop hammering
+				// A payload that keeps repeating means the crawl stalled upstream, stop hammering
 				let last = settled.ok ? JSON.stringify(settled.data) : '';
+				let stalls = 0;
 				for (let step = 0; active && step < MAX_ADVANCES; step++) {
 					const before = refreshes;
 					const data = await fetchApi<T>(url, ADVANCE_TIMEOUT_MS, true);
@@ -66,7 +69,8 @@ export function progressiveResult<T>(options: Options<T>) {
 					if (refreshes === before) deeper = { ok: true, data };
 					if (!options.incomplete(data)) return;
 					const snapshot = JSON.stringify(data);
-					if (snapshot === last) return;
+					stalls = snapshot === last ? stalls + 1 : 0;
+					if (stalls >= MAX_STALLS) return;
 					last = snapshot;
 				}
 			} catch (error) {

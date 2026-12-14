@@ -6,6 +6,9 @@ const PER_PAGE = 100;
 export const BACKFILL_PAGES = 10;
 // Changed-item sweep depth once a watermark exists, one page usually covers a visit gap
 const SWEEP_PAGES = 3;
+// A round stops starting pages after this, leaving room for one slow page (a prolific
+// author's PRs run 5-10s each) so it still checkpoints inside the 25s settle window
+const ROUND_BUDGET_MS = 10000;
 
 export type CrawlOrder = 'CREATED_AT' | 'UPDATED_AT';
 export type CrawlKind = 'issues' | 'pullRequests';
@@ -52,9 +55,11 @@ const query = (source: CrawlSource, field: CrawlKind, order: CrawlOrder) => `
 
 type BatchOptions<T> = {
 	pages: number;
+	deadline: number;
 	cursor?: string | null;
 	order?: CrawlOrder;
 	until?: (page: T[]) => boolean;
+	keepPartial?: boolean;
 };
 
 // Fetch one bounded batch, returning the cursor needed to resume older history
@@ -76,7 +81,13 @@ async function fetchBatch<T extends { id: string }>(
 			}
 			return conn;
 		},
-		{ maxPages: options.pages, cursor: options.cursor, until: options.until }
+		{
+			maxPages: options.pages,
+			cursor: options.cursor,
+			until: options.until,
+			deadline: options.deadline,
+			keepPartial: options.keepPartial
+		}
 	);
 	return { nodes, cursor, complete, openTotal, total };
 }
@@ -87,11 +98,13 @@ async function fetchBatch<T extends { id: string }>(
 async function fetchUpdatedBatch<T extends { id: string }>(
 	source: CrawlSource,
 	kind: CrawlKind,
+	deadline: number,
 	since?: string
 ): Promise<Crawl<T>> {
 	const batch = await fetchBatch<T & Updated>(source, kind, {
 		order: 'UPDATED_AT',
 		pages: since ? SWEEP_PAGES : BACKFILL_PAGES,
+		deadline,
 		until: (page) => !!since && page.some((node) => node.updatedAt < since)
 	});
 	// updatedAt only drives the watermark check, drop it so stored nodes keep one shape
@@ -120,14 +133,20 @@ export function settled<T>(current: Crawl<T>, next: Crawl<T>): Crawl<T> {
 async function syncKind<T extends { id: string }>(
 	source: CrawlSource,
 	kind: CrawlKind,
+	deadline: number,
 	current?: Crawl<T>
 ): Promise<Crawl<T>> {
 	const syncedAt = new Date().toISOString();
 	if (!current) {
-		return { ...(await fetchBatch<T>(source, kind, { pages: BACKFILL_PAGES })), syncedAt };
+		const batch = await fetchBatch<T>(source, kind, {
+			pages: BACKFILL_PAGES,
+			deadline,
+			keepPartial: true
+		});
+		return { ...batch, syncedAt };
 	}
 
-	const updated = await fetchUpdatedBatch<T>(source, kind, current.syncedAt);
+	const updated = await fetchUpdatedBatch<T>(source, kind, deadline, current.syncedAt);
 	if (current.complete) {
 		return settled(current, {
 			...current,
@@ -140,7 +159,9 @@ async function syncKind<T extends { id: string }>(
 
 	const older = await fetchBatch<T>(source, kind, {
 		cursor: current.cursor,
-		pages: BACKFILL_PAGES
+		pages: BACKFILL_PAGES,
+		deadline,
+		keepPartial: true
 	});
 	return settled(current, {
 		nodes: merge(current.nodes, older.nodes, updated.nodes),
@@ -159,15 +180,16 @@ export async function syncCrawl<I extends { id: string }, P extends { id: string
 	scope: string,
 	current?: CrawlState<I, P>
 ): Promise<CrawlState<I, P>> {
+	const deadline = Date.now() + ROUND_BUDGET_MS;
 	const [issues, prs] = await Promise.all([
-		syncKind<I>(source, 'issues', current?.issues).catch((caught) => {
+		syncKind<I>(source, 'issues', deadline, current?.issues).catch((caught) => {
 			if (current) {
 				logError(`${scope}-issues`, caught);
 				return current.issues;
 			}
 			throw caught;
 		}),
-		syncKind<P>(source, 'pullRequests', current?.prs).catch((caught) => {
+		syncKind<P>(source, 'pullRequests', deadline, current?.prs).catch((caught) => {
 			if (current) {
 				logError(`${scope}-prs`, caught);
 				return current.prs;

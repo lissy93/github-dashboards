@@ -231,19 +231,38 @@ export type Conn<T> = {
 	pageInfo: { hasNextPage: boolean; endCursor: string | null };
 };
 
-// Walk a cursored connection page by page, up to maxPages. Each page's connection
-// passes through pick, so callers can read totals off it as pages arrive. An optional
-// until predicate ends the walk once a page satisfies it, reporting complete
+// Walk a cursored connection page by page, up to maxPages or until the deadline (epoch ms)
+// passes, though the first page always runs. Each page's connection passes through pick, so
+// callers can read totals off it as pages arrive. An optional until predicate ends the walk
+// once a page satisfies it, reporting complete. With keepPartial a failed later page ends
+// the walk early with what came before, so a resumable crawl can pick up from its cursor
 export async function paginate<T, D>(
 	query: string,
 	variables: Record<string, unknown>,
 	pick: (data: D) => Conn<T> | null | undefined,
-	options: { maxPages: number; cursor?: string | null; until?: (page: T[]) => boolean }
+	options: {
+		maxPages: number;
+		cursor?: string | null;
+		until?: (page: T[]) => boolean;
+		deadline?: number;
+		keepPartial?: boolean;
+	}
 ): Promise<{ nodes: T[]; cursor: string | null; complete: boolean }> {
 	const nodes: T[] = [];
 	let cursor = options.cursor ?? null;
 	for (let page = 0; page < options.maxPages; page++) {
-		const conn = pick(await graphql<D>(query, { ...variables, cursor }));
+		if (page > 0 && options.deadline !== undefined && Date.now() >= options.deadline) break;
+		let data: D;
+		try {
+			data = await graphql<D>(query, { ...variables, cursor });
+		} catch (error) {
+			if (!options.keepPartial || page === 0) throw error;
+			log.warn(`page ${page + 1} failed, keeping the ${nodes.length} nodes before it`, {
+				code: toAppError(error).code
+			});
+			break;
+		}
+		const conn = pick(data);
 		if (!conn) return { nodes, cursor, complete: true };
 		nodes.push(...conn.nodes);
 		if (options.until?.(conn.nodes)) return { nodes, cursor: null, complete: true };
